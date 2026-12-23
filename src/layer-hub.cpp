@@ -46,6 +46,8 @@ using Microsoft::WRL::ComPtr;
 static const wchar_t *PIPE_NAME = L"\\\\.\\pipe\\zappify-obs-sources";
 static const int PROTOCOL = 1;
 static const size_t MAX_LINE = 1024 * 1024;
+static const DWORD RETRY_MS = 1000;
+static const DWORD BUSY_RETRY_MS = 10000; // Zappify serves another OBS or hangs up without a word
 
 uint32_t LayerFrame::width() const
 {
@@ -85,7 +87,9 @@ std::vector<uint64_t> to_release;
 HANDLE app_process = nullptr;
 std::string outline; // layer key whose frame is shown while placing it
 
-std::atomic<bool> is_connected{false};
+std::atomic<bool> is_connected{false}; // pipe open, we may write
+std::atomic<bool> is_accepted{false};  // Zappify answered, this OBS is served
+std::atomic<bool> is_busy{false};      // Zappify already serves another OBS
 std::atomic<bool> reset_layers{false};
 HANDLE stop_event = nullptr;
 HANDLE wake_event = nullptr;
@@ -99,6 +103,9 @@ struct InFlight {
 std::vector<InFlight> in_flight;
 ID3D11Device *last_device = nullptr;
 std::string last_error;
+// Pipe thread only
+ULONG server_pid = 0;
+bool rejected = false;
 
 void queue_line(std::string line)
 {
@@ -358,6 +365,13 @@ void handle_line(const std::string &line)
 		return;
 	const std::string type = obs_data_get_string(m, "t");
 	const std::string key = obs_data_get_string(m, "layer");
+	if (type == "busy") {
+		rejected = true;
+	} else if (!type.empty() && !is_accepted) {
+		is_accepted = true;
+		is_busy = false;
+		obs_log(LOG_INFO, "connected to Zappify (pid %lu)", server_pid);
+	}
 	if (type == "frame") {
 		const uint64_t seq = (uint64_t)obs_data_get_int(m, "seq");
 		const uint64_t handle = _strtoui64(obs_data_get_string(m, "handle"), nullptr, 16);
@@ -502,6 +516,8 @@ void session(HANDLE pipe)
 				start = nl + 1;
 			}
 			acc.erase(0, start);
+			if (rejected)
+				break;
 			if (acc.size() > MAX_LINE)
 				break;
 		} else if (r == WAIT_OBJECT_0 + 2) {
@@ -531,13 +547,17 @@ void session(HANDLE pipe)
 void run()
 {
 	os_set_thread_name("zappify-sources");
+	bool silent_logged = false;
 	while (WaitForSingleObject(stop_event, 0) == WAIT_TIMEOUT) {
 		// SECURITY_IDENTIFICATION: the server must not act in the name of OBS
 		HANDLE pipe = CreateFileW(PIPE_NAME, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
 					  FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
 					  nullptr);
 		if (pipe == INVALID_HANDLE_VALUE) {
-			WaitForSingleObject(stop_event, 1000);
+			// Zappify is not running (any more); "all instances busy" says nothing about that
+			if (GetLastError() == ERROR_FILE_NOT_FOUND)
+				is_busy = false;
+			WaitForSingleObject(stop_event, RETRY_MS);
 			continue;
 		}
 		ULONG pid = 0;
@@ -550,8 +570,9 @@ void run()
 			to_release.clear();
 			app_process = proc;
 		}
+		server_pid = pid;
+		rejected = false;
 		is_connected = true;
-		obs_log(LOG_INFO, "connected to Zappify (pid %lu)", pid);
 		if (!proc) {
 			obs_data_t *m = obs_data_create();
 			obs_data_set_string(m, "t", "error");
@@ -561,6 +582,7 @@ void run()
 			obs_data_release(m);
 		}
 		session(pipe);
+		const bool served = is_accepted.exchange(false);
 		is_connected = false;
 		{
 			std::lock_guard<std::mutex> l(mtx);
@@ -570,12 +592,22 @@ void run()
 			app_process = nullptr;
 		}
 		// Zappify is gone: never leave a frozen alert on stream
-		reset_layers = true;
+		if (served)
+			reset_layers = true;
 		if (proc)
 			CloseHandle(proc);
 		CloseHandle(pipe);
-		obs_log(LOG_INFO, "disconnected from Zappify");
-		WaitForSingleObject(stop_event, 1000);
+		if (served) {
+			silent_logged = false;
+			obs_log(LOG_INFO, "disconnected from Zappify");
+		} else if (rejected) {
+			if (!is_busy.exchange(true))
+				obs_log(LOG_WARNING, "Zappify is already connected to another OBS, waiting for it");
+		} else if (!silent_logged && WaitForSingleObject(stop_event, 0) == WAIT_TIMEOUT) {
+			silent_logged = true;
+			obs_log(LOG_WARNING, "Zappify closed the connection without answering, retrying");
+		}
+		WaitForSingleObject(stop_event, served ? RETRY_MS : BUSY_RETRY_MS);
 	}
 }
 
@@ -744,7 +776,12 @@ std::vector<CatalogEntry> catalog()
 
 bool connected()
 {
-	return is_connected;
+	return is_accepted;
+}
+
+bool busy()
+{
+	return is_busy;
 }
 
 void send(obs_data_t *msg)

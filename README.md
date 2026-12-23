@@ -9,7 +9,7 @@ Zappify installs the plugin for you (tab **OBS Sources**). By hand: copy `zappif
 ## How it works
 
 - Zappify is the server of the named pipe `\\.\pipe\zappify-obs-sources`, one JSON object per line.
-- Zappify → plugin: `frame` (layer, seq, shared texture handle), `crop`, `clear`, `catalog`, `outline`
+- Zappify → plugin: `frame` (layer, seq, shared texture handle), `crop`, `clear`, `catalog`, `outline`, `busy` (another OBS is already served)
 - plugin → Zappify: `hello`, `layers` (which sources are showing), `release`, `resync`, `size`, `open`, `error`
 - The plugin opens the handle, copies the texture and releases it. If Zappify disappears, all sources turn transparent.
 

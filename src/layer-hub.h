@@ -57,6 +57,8 @@ void draw(const LayerRef &layer);
 
 std::vector<CatalogEntry> catalog();
 bool connected();
+// Zappify runs, but already serves another OBS
+bool busy();
 void send(obs_data_t *msg);
 } // namespace hub
 

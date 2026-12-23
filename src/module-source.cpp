@@ -188,7 +188,8 @@ obs_properties_t *get_properties(void *data)
 	obs_properties_t *props = obs_properties_create();
 	const auto entries = hub::catalog();
 	if (!hub::connected())
-		obs_properties_add_text(props, "offline", T_("Zappify.Offline"), OBS_TEXT_INFO);
+		obs_properties_add_text(props, "offline", T_(hub::busy() ? "Zappify.Busy" : "Zappify.Offline"),
+					OBS_TEXT_INFO);
 	obs_property_t *list = obs_properties_add_list(props, S_LAYER, T_("Zappify.Module"), OBS_COMBO_TYPE_LIST,
 						       OBS_COMBO_FORMAT_STRING);
 	obs_property_list_add_string(list, T_("Zappify.Choose"), "");
