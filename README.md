@@ -6,6 +6,8 @@ Zappify renders each module off-screen on the GPU and hands the picture to this 
 
 Zappify installs the plugin for you (tab **OBS Sources**). By hand: copy `zappify-sources` to `C:\ProgramData\obs-studio\plugins\`.
 
+It also adds the filter **Keep color (Zappify)**: only pixels close to the chosen color stay visible (used by the Zappify HUD copy, e.g. for hearts).
+
 ## How it works
 
 - Zappify is the server of the named pipe `\\.\pipe\zappify-obs-sources`, one JSON object per line.

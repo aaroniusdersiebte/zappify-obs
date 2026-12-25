@@ -16,9 +16,9 @@ rc /nologo /fo build\version.res build\version.rc || exit /b 1
 set "INC=/Isrc /I.deps\include /I.deps\include\obs /I.deps\obs-deps-2025-07-11-x64\include"
 set "FLAGS=/nologo /c /O2 /MD /Zi /W3 /utf-8 /DNDEBUG /DWIN32_LEAN_AND_MEAN /DNOMINMAX /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS /Fobuild\ /Fdbuild\zappify-sources.pdb"
 cl %FLAGS% %INC% /std:c17 build\plugin-support.c || exit /b 1
-cl %FLAGS% %INC% /std:c++17 /EHsc src\plugin-main.cpp src\layer-hub.cpp src\module-source.cpp || exit /b 1
+cl %FLAGS% %INC% /std:c++17 /EHsc src\plugin-main.cpp src\layer-hub.cpp src\module-source.cpp src\color-keep-filter.cpp || exit /b 1
 if not exist dist\zappify-sources\bin\64bit mkdir dist\zappify-sources\bin\64bit
-link /nologo /DLL /DEBUG /OPT:REF /OPT:ICF /OUT:dist\zappify-sources\bin\64bit\zappify-sources.dll /PDB:build\zappify-sources.pdb /IMPLIB:build\zappify-sources.lib build\plugin-support.obj build\plugin-main.obj build\layer-hub.obj build\module-source.obj build\version.res .deps\lib\obs.lib .deps\lib\w32-pthreads.lib d3d11.lib dxgi.lib dxguid.lib user32.lib || exit /b 1
+link /nologo /DLL /DEBUG /OPT:REF /OPT:ICF /OUT:dist\zappify-sources\bin\64bit\zappify-sources.dll /PDB:build\zappify-sources.pdb /IMPLIB:build\zappify-sources.lib build\plugin-support.obj build\plugin-main.obj build\layer-hub.obj build\module-source.obj build\color-keep-filter.obj build\version.res .deps\lib\obs.lib .deps\lib\w32-pthreads.lib d3d11.lib dxgi.lib dxguid.lib user32.lib || exit /b 1
 xcopy /e /i /y /q data dist\zappify-sources\data >nul
 copy /y LICENSE dist\zappify-sources\LICENSE >nul
 copy /y SOURCE.txt dist\zappify-sources\SOURCE.txt >nul

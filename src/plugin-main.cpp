@@ -20,12 +20,15 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <plugin-support.h>
 #include "layer-hub.h"
 
+extern struct obs_source_info zappify_color_keep_info;
+
 OBS_DECLARE_MODULE()
 OBS_MODULE_USE_DEFAULT_LOCALE("zappify-sources", "en-US")
 
 bool obs_module_load(void)
 {
 	obs_register_source(&zappify_module_source_info);
+	obs_register_source(&zappify_color_keep_info);
 	hub::start();
 	obs_log(LOG_INFO, "plugin loaded (version %s)", PLUGIN_VERSION);
 	return true;
